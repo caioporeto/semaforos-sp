@@ -19,7 +19,7 @@ ESP32 sensores ─► ESP32 controladora ─HTTPS─► POST /api/v1/ingest ─�
 | Mapa | **MapLibre + OpenFreeMap** | Grátis, sem chave de API |
 | Validação | **zod** | Validação rigorosa do payload da controladora |
 
-Simplificações do piloto (e o que muda na escala) estão em [docs/schema.md](docs/schema.md#para-a-escala-não-feito-no-piloto-de-propósito).
+Operações manuais (reportar/resolver/excluir) no dashboard: ver [docs/api.md](docs/api.md#operações-manuais). Simplificações do piloto (e o que muda na escala) estão em [docs/schema.md](docs/schema.md#para-a-escala-não-feito-no-piloto-de-propósito).
 
 ## Documentação
 
@@ -49,23 +49,16 @@ CONTROLLER_KEY=sk_ctrl_... npm run sim -- --scenario test   # 12 verificações 
 CONTROLLER_KEY=sk_ctrl_... npm run sim -- --scenario live   # envia eventos, quedas de Wi-Fi e heartbeats continuamente
 ```
 
-## Colocar no ar (tudo grátis)
+## Produção (como está configurado)
 
-O banco **já está pronto** no projeto Neon `semaforo-inteligente` (`late-wind-31945079`, branch `production`, região São Paulo): schema, funções, dados reais do piloto e a chave da controladora `CTRL-USP-01` já foram criados. O arquivo `.neon` deste repositório aponta para ele.
+- **Site:** https://semaforos-sp.vercel.app, na Vercel da conta caioporeto@gmail.com, projeto `semaforos-sp`.
+- **Código:** repositório privado `caioporeto/semaforos-sp`. Cada push na `main` gera um deploy automático.
+- **Banco:** Neon criado pela integração da Vercel (`neon-cobalt-blanket`). A integração injeta `DATABASE_URL` (pooled) e `DATABASE_URL_UNPOOLED` (direta).
+- **Build:** o `vercel.json` roda `scripts/setup-db.mjs` antes do `next build`. Ele aplica migrations pendentes, garante os dados do piloto e a chave da controladora e, se `SEED_SIMULATED=true`, recria os dados simulados. Ou seja, **não há passo manual de banco**.
+- **Variáveis na Vercel:** `DASHBOARD_PASSWORD`, `SESSION_SECRET` (segredos, definidos pelo dono do projeto) e `SEED_SIMULATED=true`.
+- **Trocar a senha do dashboard:** em *Settings → Environment Variables → DASHBOARD_PASSWORD → Edit*, e depois *Redeploy*.
 
-1. **Connection strings no seu computador** (nunca as versione; `.env.local` já está no `.gitignore`):
-   ```bash
-   npm i -g neon@latest
-   neon login                 # abre o navegador
-   neon env pull              # grava DATABASE_URL (pooled) e DATABASE_URL_UNPOOLED (direta) em .env.local
-   ```
-   Acrescente `DASHBOARD_PASSWORD` e `SESSION_SECRET` ao `.env.local` (veja `.env.example`).
-2. **Dados simulados** (opcional, para demonstração): `npm run db:seed:sim`.
-3. **GitHub:** crie um repositório e envie este código.
-4. **Vercel:** entre com o GitHub → *Add New → Project* → importe o repositório. Em *Environment Variables*, adicione `DATABASE_URL` (a **pooled**, com `-pooler` no host), `DASHBOARD_PASSWORD` e `SESSION_SECRET`. Copie os valores do seu `.env.local` ou do console da Neon (*Connect*). Alternativa: conecte o projeto Neon existente pela integração Neon ↔ Vercel.
-5. **Deploy** e teste: `CONTROLLER_KEY=... npm run sim -- --url https://<projeto>.vercel.app --scenario test`
-
-O app usa `pg` com pool TCP e `attachDatabasePool` (`lib/db.ts`), como a Neon recomenda para Vercel Fluid compute. Migrations e scripts usam a conexão direta (`DATABASE_URL_UNPOOLED`).
+Para rodar scripts contra o banco de produção no seu computador: `npx vercel link && npx vercel env pull .env.local` e depois `node --env-file=.env.local scripts/setup-db.mjs`.
 
 > **Antes de apresentar:** rode `npm run db:seed:sim` de novo para "rejuvenescer" os simulados (o tempo em falha é relativo ao momento do seed, e os simulados ficam "vivos" por 3 dias). Os dados reais do piloto não são tocados.
 

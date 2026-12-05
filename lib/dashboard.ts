@@ -6,7 +6,7 @@ export const parseScope = (s: string | null): Scope => (s === "simulated" || s =
 export type Status = "ok" | "flashing_yellow" | "lamp_failure" | "dark" | "monitoring_fault" | "no_communication" | "unknown";
 
 export type HeadInfo = {
-  code: string; effective_status: Status; last_known_status: Status | null; failed_lamps: string[];
+  id: string; code: string; effective_status: Status; last_known_status: Status | null; failed_lamps: string[];
 };
 
 export type Point = {
@@ -15,7 +15,8 @@ export type Point = {
   lat: number; lon: number; maps_url: string; status: Status; heads_total: number; heads_failing: number;
   red_lamp_failed: boolean | null; comm_lost: boolean | null; last_seen_at: string | null;
   failure_since: string | null; hours_in_failure: number | null; priority_score: number | null;
-  hospitals_nearby: number; schools_nearby: number; is_simulated: boolean; heads: HeadInfo[];
+  hospitals_nearby: number; schools_nearby: number; is_simulated: boolean; source: "sensor" | "manual";
+  heads: HeadInfo[];
 };
 
 export type Kpis = {
@@ -37,10 +38,10 @@ export async function getDashboardData(scope: Scope): Promise<DashboardData> {
     query<Omit<Point, "heads">>(`select intersection_id, code, name, address, district, location_type, road_hierarchy,
         traffic_level, lat, lon, maps_url, status, heads_total, heads_failing, red_lamp_failed, comm_lost,
         last_seen_at, failure_since, hours_in_failure::float8 as hours_in_failure,
-        priority_score::float8 as priority_score, hospitals_nearby::int, schools_nearby::int, is_simulated
+        priority_score::float8 as priority_score, hospitals_nearby::int, schools_nearby::int, is_simulated, source
       from v_intersection_status where ${filter}
       order by priority_score desc nulls last, name`),
-    query<HeadInfo & { intersection_id: string }>(`select intersection_id, head_code as code, effective_status,
+    query<HeadInfo & { intersection_id: string }>(`select intersection_id, signal_head_id as id, head_code as code, effective_status,
         last_known_status, failed_lamps::text[] as failed_lamps from v_head_status where ${filter} order by head_code`),
   ]);
   const byPoint = new Map<string, HeadInfo[]>();

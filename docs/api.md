@@ -57,3 +57,28 @@ curl "https://<domínio>/api/v1/points?lat=-23.5605&lon=-46.6573&radius_m=2000" 
 | `POST` | `/api/login`, `/api/logout` | Sessão (cookie assinado, 7 dias) |
 | `GET` | `/api/dashboard?scope=real\|simulated\|all` | KPIs + pontos (o dashboard consulta a cada 15 s) |
 | `GET` / `PUT` | `/api/weights` | Critério de prioridade |
+| `POST` | `/api/manual/report` | Reporta falha manualmente em ponto existente (`intersection_id`) ou em ponto novo (`new_point`) |
+| `POST` | `/api/manual/resolve` | Marca ponto como resolvido: fecha casos e volta focos em falha para "ok" |
+| `DELETE` | `/api/manual/points/:id` | Exclui ponto criado manualmente (pontos com sensor não podem ser excluídos) |
+
+### Operações manuais
+
+Plano B para quando o sensor ou a comunicação falham. Toda ação manual vira um **evento** com `source = 'manual'`
+e a observação do operador, e passa pela mesma regra de estado e casos da ingestão (`apply_head_event`), mantendo o histórico auditável.
+
+```json
+POST /api/manual/report
+{ "intersection_id": "…", "status": "lamp_failure", "failed_lamps": ["red"], "note": "Ligação de munícipe" }
+
+POST /api/manual/report
+{ "new_point": { "name": "Av. X × R. Y", "lat": -23.56, "lon": -46.69, "location_type": "cruzamento",
+                 "road_hierarchy": "arterial", "district": "Oeste", "traffic_level": 4 },
+  "status": "flashing_yellow", "note": "Reportado pela CET" }
+
+POST /api/manual/resolve
+{ "intersection_id": "…", "note": "Equipe trocou o módulo de LED" }
+```
+
+- `status` aceita `flashing_yellow`, `lamp_failure` (exige `failed_lamps`), `dark` e `monitoring_fault`.
+- Pontos manuais ficam na controladora virtual `MANUAL` e **nunca** aparecem como "sem comunicação".
+- Se um ponto com sensor for marcado como resolvido e o sensor continuar reportando falha, ele volta na próxima leitura.

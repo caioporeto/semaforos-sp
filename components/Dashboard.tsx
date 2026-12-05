@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { DashboardData, Point, Scope, Status } from "@/lib/dashboard";
 import { LOCATION_LABEL, STATUS_COLOR, STATUS_LABEL, failureDetail, fmtDuration, fmtHours } from "@/lib/format";
+import ReportModal, { emptyDraft, type NewPointDraft } from "@/components/ReportModal";
+import ResolveModal from "@/components/ResolveModal";
 
 const MapView = dynamic(() => import("@/components/MapView"), { ssr: false, loading: () => <div className="map map-loading">Carregando mapa…</div> });
 
@@ -28,6 +30,14 @@ export default function Dashboard({ initial, showSuggestions }: { initial: Dashb
   const [minHours, setMinHours] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Operações manuais
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportMode, setReportMode] = useState<"existing" | "new">("existing");
+  const [reportPreset, setReportPreset] = useState<string | null>(null);
+  const [draft, setDraft] = useState<NewPointDraft>(emptyDraft());
+  const [picking, setPicking] = useState(false);
+  const [actionTarget, setActionTarget] = useState<{ point: Point; action: "resolve" | "delete" } | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async (s: Scope) => {
     try {
@@ -60,6 +70,17 @@ export default function Dashboard({ initial, showSuggestions }: { initial: Dashb
   }, [data.points, failing, region]);
 
   const k = data.kpis;
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
+  const openReport = (mode: "existing" | "new", presetId: string | null = null) => {
+    setReportMode(mode); setReportPreset(presetId); setDraft(emptyDraft()); setReportOpen(true);
+  };
+  const afterReport = async (id: string) => {
+    setReportOpen(false); setPicking(false);
+    // Pontos manuais são dados reais: se estiver vendo só simulados, mostra todos
+    const next = reportMode === "new" && scope === "simulated" ? "all" : scope;
+    if (next !== scope) setScope(next);
+    await load(next); setSelectedId(id); showToast("Falha registrada.");
+  };
   const toggleType = (t: Status) => setTypes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]));
 
   return (
@@ -98,7 +119,18 @@ export default function Dashboard({ initial, showSuggestions }: { initial: Dashb
       <section className="grid-top">
         <div className="card map-card">
           <div className="card-title">Mapa Municipal</div>
-          <MapView points={mapPoints} selectedId={selectedId} onSelect={setSelectedId} fitKey={`${data.scope}|${region}`} />
+          <div className="map-wrap">
+            <MapView points={mapPoints} selectedId={selectedId} onSelect={setSelectedId} fitKey={`${data.scope}|${region}`}
+              pickMode={picking}
+              onPick={(lat, lon) => { setDraft((d) => ({ ...d, lat, lon })); setPicking(false); setReportOpen(true); }}
+              pickPoint={reportOpen || picking ? (draft.lat != null ? { lat: draft.lat, lon: draft.lon! } : null) : null} />
+            {picking && (
+              <div className="pick-banner">
+                Clique no mapa para marcar o local do semáforo
+                <button className="link" onClick={() => { setPicking(false); setReportOpen(true); }}>Cancelar</button>
+              </div>
+            )}
+          </div>
           <div className="legend">
             {(["dark", "flashing_yellow", "lamp_failure", "monitoring_fault", "no_communication", "ok"] as Status[]).map((s) => (
               <span key={s}><i style={{ background: STATUS_COLOR[s] }} />{STATUS_LABEL[s]}</span>
@@ -109,6 +141,7 @@ export default function Dashboard({ initial, showSuggestions }: { initial: Dashb
         <div className="card list-card">
           <div className="card-title">Pontos de Falha <span className="count">{failing.length}</span>
             <span className={"hint" + sug(showSuggestions)}>ordenados por prioridade</span></div>
+          <button className="report-btn" onClick={() => openReport("existing")}>+ Reportar falha manualmente</button>
           <div className={"filters" + sug(showSuggestions)}>
             <select value={region} onChange={(e) => setRegion(e.target.value)} aria-label="Região">
               <option value="">Todas as regiões</option>
@@ -127,7 +160,9 @@ export default function Dashboard({ initial, showSuggestions }: { initial: Dashb
           <ol className="fail-list">
             {failing.length === 0 && <li className="empty">Nenhum ponto em falha com estes filtros. 🎉</li>}
             {failing.map((p, i) => <FailureItem key={p.intersection_id} p={p} rank={i + 1} selected={p.intersection_id === selectedId}
-              onClick={() => setSelectedId(p.intersection_id)} showSuggestions={showSuggestions} />)}
+              onClick={() => setSelectedId(p.intersection_id)} showSuggestions={showSuggestions}
+              onResolve={() => setActionTarget({ point: p, action: "resolve" })}
+              onDelete={() => setActionTarget({ point: p, action: "delete" })} />)}
           </ol>
         </div>
       </section>
@@ -174,12 +209,28 @@ export default function Dashboard({ initial, showSuggestions }: { initial: Dashb
           <div className="kpi-foot">Sem comunicação ≠ semáforo OK: status desconhecido</div>
         </div>
       </section>
+
+      {reportOpen && (
+        <ReportModal points={data.points} regions={regions} mode={reportMode} onModeChange={setReportMode}
+          draft={draft} onDraftChange={setDraft} presetPointId={reportPreset}
+          onPickOnMap={() => { setReportOpen(false); setPicking(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+          onClose={() => { setReportOpen(false); setPicking(false); }} onDone={afterReport} />
+      )}
+      {actionTarget && (
+        <ResolveModal point={actionTarget.point} action={actionTarget.action} onClose={() => setActionTarget(null)}
+          onDone={async () => {
+            const msg = actionTarget.action === "delete" ? "Ponto excluído." : "Ponto marcado como resolvido.";
+            setActionTarget(null); setSelectedId(null); await load(scope); showToast(msg);
+          }} />
+      )}
+      {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );
 }
 
-function FailureItem({ p, rank, selected, onClick, showSuggestions }:
-  { p: Point; rank: number; selected: boolean; onClick: () => void; showSuggestions: boolean }) {
+function FailureItem({ p, rank, selected, onClick, showSuggestions, onResolve, onDelete }:
+  { p: Point; rank: number; selected: boolean; onClick: () => void; showSuggestions: boolean;
+    onResolve: () => void; onDelete: () => void }) {
   const details = p.heads.filter((h) => !["ok", "unknown"].includes(h.effective_status))
     .map((h) => failureDetail(h.effective_status, h.failed_lamps));
   return (
@@ -189,7 +240,8 @@ function FailureItem({ p, rank, selected, onClick, showSuggestions }:
       </span>
       <span className="status-icon" style={{ background: STATUS_COLOR[p.status] }} aria-hidden />
       <div className="fail-body">
-        <div className="fail-name">{p.name}{p.is_simulated && <span className="sim-tag">simulado</span>}</div>
+        <div className="fail-name">{p.name}{p.is_simulated && <span className="sim-tag">simulado</span>}
+          {p.source === "manual" && <span className="manual-tag">manual</span>}</div>
         <div className="fail-meta">
           <span style={{ color: STATUS_COLOR[p.status] }}>{[...new Set(details)].join(" · ") || STATUS_LABEL[p.status]}</span>
           {p.district && <span>· {p.district}</span>}
@@ -198,6 +250,10 @@ function FailureItem({ p, rank, selected, onClick, showSuggestions }:
         <div className="fail-meta">
           <span>Tempo em espera: <b>{fmtHours(p.hours_in_failure)}</b></span>
           <a href={p.maps_url} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()}>Link do Maps ↗</a>
+        </div>
+        <div className="item-actions" onClick={(e) => e.stopPropagation()}>
+          <button className="mini" onClick={onResolve}>✓ Marcar como resolvido</button>
+          {p.source === "manual" && <button className="mini danger-text" onClick={onDelete}>Excluir ponto</button>}
         </div>
       </div>
     </li>

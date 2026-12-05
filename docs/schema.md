@@ -47,6 +47,8 @@ Um ponto com vários focos assume o status **mais grave**: apagado > amarelo pis
 
 | Objeto | Uso |
 |---|---|
+| `apply_head_event(...)` | Núcleo comum: grava 1 evento (idempotente) e atualiza estado e casos. Usado pela ingestão e pelas ações manuais. |
+| `manual_set_status` / `manual_resolve` / `manual_create_point` | Operações manuais do dashboard (migration 004). Eventos com `source = 'manual'` e `note`. |
 | `ingest_batch(key_hash, jsonb)` | **Único caminho de escrita das controladoras.** Autentica, valida, grava eventos de forma idempotente, ordena lotes por `ts`, atualiza estado e casos. Independe do protocolo. |
 | `derive_head_status(...)` | Regra evento → status. |
 | `v_head_status` | Status efetivo por foco (inclui "sem comunicação"). |
