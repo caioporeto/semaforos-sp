@@ -3,19 +3,13 @@
 import { useState } from "react";
 import type { Weights } from "@/lib/dashboard";
 
-const FACTORS: { key: "w_time" | "w_type" | "w_road" | "w_traffic" | "w_poi"; label: string; help: string }[] = [
-  { key: "w_time", label: "Tempo em falha", help: "Cresce linearmente até o teto de horas abaixo" },
-  { key: "w_type", label: "Tipo de falha", help: "Notas por tipo abaixo" },
-  { key: "w_road", label: "Importância da via", help: "Hierarquia viária (CET)" },
-  { key: "w_traffic", label: "Volume de tráfego", help: "Nível 1–5 cadastrado no ponto" },
-  { key: "w_poi", label: "Hospitais e escolas próximos", help: "Dentro do raio abaixo" },
+const FACTORS: { key: "w_time" | "w_road" | "w_bus" | "w_recurrence"; label: string; help: string }[] = [
+  { key: "w_time", label: "Tempo em falha", help: "Automático: cresce linearmente até o teto de horas" },
+  { key: "w_road", label: "Classificação viária", help: "Cadastro: classe da via na CET (GeoSampa)" },
+  { key: "w_bus", label: "Linhas de ônibus", help: "Cadastro: linhas que passam no cruzamento (GTFS SPTrans)" },
+  { key: "w_recurrence", label: "Reincidência", help: "Automático: falhas anteriores no ponto, já encerradas" },
 ];
-const TYPE_LABELS: Record<string, string> = {
-  dark: "Apagado", flashing_yellow: "Amarelo piscante", lamp_failure_red: "LED vermelho queimado",
-  lamp_failure: "Outro LED queimado", no_communication: "Sem comunicação", monitoring_fault: "Falha no sensor",
-};
 const ROAD_LABELS: Record<string, string> = { transito_rapido: "Trânsito rápido", arterial: "Arterial", coletora: "Coletora", local: "Local" };
-const POI_LABELS: Record<string, string> = { hospital: "Hospital", school: "Escola" };
 
 export default function WeightsForm({ initial }: { initial: Weights }) {
   const [w, setW] = useState(initial);
@@ -29,14 +23,23 @@ export default function WeightsForm({ initial }: { initial: Weights }) {
     else { const e = await res.json().catch(() => null); setMsg(`Erro: ${e?.error?.message ?? res.status}`); }
   }
 
-  const scoreTable = (field: "type_scores" | "road_scores" | "poi_scores", labels: Record<string, string>) => (
+  const roadTable = (
     <div className="score-table">
-      {Object.keys(labels).map((k) => (
-        <label key={k}><span>{labels[k]}</span>
-          <input type="number" step="0.05" min={0} max={1} value={w[field][k] ?? 0}
-            onChange={(e) => setW({ ...w, [field]: { ...w[field], [k]: Number(e.target.value) } })} />
+      {Object.keys(ROAD_LABELS).map((k) => (
+        <label key={k}><span>{ROAD_LABELS[k]}</span>
+          <input type="number" step="0.05" min={0} max={1} value={w.road_scores[k] ?? 0}
+            onChange={(e) => setW({ ...w, road_scores: { ...w.road_scores, [k]: Number(e.target.value) } })} />
         </label>
       ))}
+    </div>
+  );
+
+  const capRow = (key: "time_cap_hours" | "bus_cap" | "recurrence_cap" | "recurrence_days", label: string, help: string,
+                  unit: string, min: number) => (
+    <div className="weight-row">
+      <div><b>{label}</b><small className="muted">{help}</small></div>
+      <input type="number" min={min} value={w[key]} onChange={(e) => setW({ ...w, [key]: Number(e.target.value) })} />
+      <span className="pct">{unit}</span>
     </div>
   );
 
@@ -51,20 +54,12 @@ export default function WeightsForm({ initial }: { initial: Weights }) {
             <span className="pct">{total ? Math.round((Number(w[f.key]) / total) * 100) : 0}%</span>
           </div>
         ))}
-        <div className="weight-row">
-          <div><b>Teto de tempo</b><small className="muted">horas para a nota de tempo chegar a 1</small></div>
-          <input type="number" min={1} value={w.time_cap_hours} onChange={(e) => setW({ ...w, time_cap_hours: Number(e.target.value) })} />
-          <span className="pct">h</span>
-        </div>
-        <div className="weight-row">
-          <div><b>Raio de hospitais/escolas</b></div>
-          <input type="number" min={50} step={50} value={w.poi_radius_m} onChange={(e) => setW({ ...w, poi_radius_m: Number(e.target.value) })} />
-          <span className="pct">m</span>
-        </div>
+        {capRow("time_cap_hours", "Teto de tempo", "horas em falha para a nota de tempo chegar a 1", "h", 1)}
+        {capRow("bus_cap", "Teto de linhas de ônibus", "nº de linhas para a nota chegar a 1", "linhas", 1)}
+        {capRow("recurrence_cap", "Teto de reincidência", "falhas anteriores para a nota chegar a 1", "falhas", 1)}
+        {capRow("recurrence_days", "Janela da reincidência", "quantos dias para trás contar as falhas", "dias", 1)}
       </section>
-      <section className="card"><h2>Nota por tipo de falha (0–1)</h2>{scoreTable("type_scores", TYPE_LABELS)}</section>
-      <section className="card"><h2>Nota por hierarquia da via (0–1)</h2>{scoreTable("road_scores", ROAD_LABELS)}</section>
-      <section className="card"><h2>Nota por ponto de interesse (0–1)</h2>{scoreTable("poi_scores", POI_LABELS)}</section>
+      <section className="card"><h2>Nota por classificação viária (0–1)</h2>{roadTable}</section>
       <div className="actions">
         <button className="primary" onClick={save}>Salvar critério</button>
         {msg && <span className="muted">{msg}</span>}

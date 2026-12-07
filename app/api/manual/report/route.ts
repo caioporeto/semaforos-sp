@@ -20,7 +20,7 @@ const schema = z.object({
     location_type: z.enum(["rua", "avenida", "cruzamento"]).default("cruzamento"),
     road_hierarchy: z.enum(["transito_rapido", "arterial", "coletora", "local"]).default("local"),
     district: z.string().trim().max(60).optional(),
-    traffic_level: z.number().int().min(1).max(5).default(3),
+    bus_lines: z.number().int().min(0).max(500).default(0),
   }).optional(),
   status: z.enum(["flashing_yellow", "lamp_failure", "dark", "monitoring_fault"]),
   failed_lamps: z.array(lamp).max(3).default([]),
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
       const p = b.new_point;
       const r = await client.query<{ id: string }>(
         `select manual_create_point($1, $2, $3, $4, $5::location_type, $6::road_hierarchy, $7, $8) as id`,
-        [p.name, p.address ?? null, p.lat, p.lon, p.location_type, p.road_hierarchy, p.district ?? null, p.traffic_level]);
+        [p.name, p.address ?? null, p.lat, p.lon, p.location_type, p.road_hierarchy, p.district ?? null, p.bus_lines]);
       id = r.rows[0].id;
     }
     await client.query(`select manual_set_status($1, $2::head_status, $3::lamp_color[], $4, $5::uuid[])`,

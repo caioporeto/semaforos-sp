@@ -72,7 +72,7 @@ POST /api/manual/report
 
 POST /api/manual/report
 { "new_point": { "name": "Av. X × R. Y", "lat": -23.56, "lon": -46.69, "location_type": "cruzamento",
-                 "road_hierarchy": "arterial", "district": "Oeste", "traffic_level": 4 },
+                 "road_hierarchy": "arterial", "district": "Oeste", "bus_lines": 14 },
   "status": "flashing_yellow", "note": "Reportado pela CET" }
 
 POST /api/manual/resolve

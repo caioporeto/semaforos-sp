@@ -11,11 +11,11 @@ const LAMPS = ["red", "yellow", "green"] as const;
 export type NewPointDraft = {
   name: string; address: string; district: string; lat: number | null; lon: number | null;
   location_type: "rua" | "avenida" | "cruzamento";
-  road_hierarchy: "transito_rapido" | "arterial" | "coletora" | "local"; traffic_level: number;
+  road_hierarchy: "transito_rapido" | "arterial" | "coletora" | "local"; bus_lines: number;
 };
 export const emptyDraft = (): NewPointDraft => ({
   name: "", address: "", district: "", lat: null, lon: null,
-  location_type: "cruzamento", road_hierarchy: "arterial", traffic_level: 3,
+  location_type: "cruzamento", road_hierarchy: "arterial", bus_lines: 0,
 });
 
 type Props = {
@@ -141,16 +141,15 @@ export default function ReportModal(props: Props) {
               </label>
             </div>
             <div className="field-row">
-              <label className="field"><span>Importância da via</span>
+              <label className="field"><span>Classificação viária (CET)</span>
                 <select value={draft.road_hierarchy} onChange={(e) => set({ road_hierarchy: e.target.value as NewPointDraft["road_hierarchy"] })}>
                   <option value="transito_rapido">Trânsito rápido</option><option value="arterial">Arterial</option>
                   <option value="coletora">Coletora</option><option value="local">Local</option>
                 </select>
               </label>
-              <label className="field"><span>Tráfego (1–5)</span>
-                <select value={draft.traffic_level} onChange={(e) => set({ traffic_level: Number(e.target.value) })}>
-                  {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-                </select>
+              <label className="field"><span>Linhas de ônibus no cruzamento</span>
+                <input type="number" min={0} max={500} step={1} value={draft.bus_lines}
+                  onChange={(e) => set({ bus_lines: Math.max(0, Math.min(500, Math.round(Number(e.target.value) || 0))) })} />
               </label>
             </div>
           </div>

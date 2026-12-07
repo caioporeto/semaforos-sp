@@ -11,11 +11,11 @@ export type HeadInfo = {
 
 export type Point = {
   intersection_id: string; code: string; name: string; address: string | null; district: string | null;
-  location_type: "rua" | "avenida" | "cruzamento"; road_hierarchy: string; traffic_level: number;
+  location_type: "rua" | "avenida" | "cruzamento"; road_hierarchy: string; bus_lines: number;
   lat: number; lon: number; maps_url: string; status: Status; heads_total: number; heads_failing: number;
   red_lamp_failed: boolean | null; comm_lost: boolean | null; last_seen_at: string | null;
   failure_since: string | null; hours_in_failure: number | null; priority_score: number | null;
-  hospitals_nearby: number; schools_nearby: number; is_simulated: boolean; source: "sensor" | "manual";
+  recent_failures: number; is_simulated: boolean; source: "sensor" | "manual";
   heads: HeadInfo[];
 };
 
@@ -36,9 +36,9 @@ export async function getDashboardData(scope: Scope): Promise<DashboardData> {
   const [[{ kpis }], points, heads] = await Promise.all([
     query<{ kpis: Kpis }>("select dashboard_kpis($1) as kpis", [scope]),
     query<Omit<Point, "heads">>(`select intersection_id, code, name, address, district, location_type, road_hierarchy,
-        traffic_level, lat, lon, maps_url, status, heads_total, heads_failing, red_lamp_failed, comm_lost,
+        bus_lines, lat, lon, maps_url, status, heads_total, heads_failing, red_lamp_failed, comm_lost,
         last_seen_at, failure_since, hours_in_failure::float8 as hours_in_failure,
-        priority_score::float8 as priority_score, hospitals_nearby::int, schools_nearby::int, is_simulated, source
+        priority_score::float8 as priority_score, recent_failures::int, is_simulated, source
       from v_intersection_status where ${filter}
       order by priority_score desc nulls last, name`),
     query<HeadInfo & { intersection_id: string }>(`select intersection_id, signal_head_id as id, head_code as code, effective_status,
@@ -56,15 +56,16 @@ export async function getDashboardData(scope: Scope): Promise<DashboardData> {
 }
 
 export type Weights = {
-  w_time: number; w_type: number; w_road: number; w_traffic: number; w_poi: number;
-  time_cap_hours: number; poi_radius_m: number;
-  type_scores: Record<string, number>; road_scores: Record<string, number>; poi_scores: Record<string, number>;
+  w_time: number; w_road: number; w_bus: number; w_recurrence: number;
+  time_cap_hours: number; bus_cap: number; recurrence_cap: number; recurrence_days: number;
+  road_scores: Record<string, number>;
   updated_at: string;
 };
 
 export async function getWeights(): Promise<Weights> {
-  const [w] = await query<Weights>(`select w_time::float8 w_time, w_type::float8 w_type, w_road::float8 w_road,
-    w_traffic::float8 w_traffic, w_poi::float8 w_poi, time_cap_hours::float8 time_cap_hours,
-    poi_radius_m::float8 poi_radius_m, type_scores, road_scores, poi_scores, updated_at from priority_weights where id = 1`);
+  const [w] = await query<Weights>(`select w_time::float8 w_time, w_road::float8 w_road, w_bus::float8 w_bus,
+    w_recurrence::float8 w_recurrence, time_cap_hours::float8 time_cap_hours, bus_cap::float8 bus_cap,
+    recurrence_cap::float8 recurrence_cap, recurrence_days, road_scores, updated_at
+    from priority_weights where id = 1`);
   return w;
 }

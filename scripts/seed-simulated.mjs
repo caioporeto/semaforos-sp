@@ -16,7 +16,8 @@ const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 const weighted = (pairs) => { let r = rand() * pairs.reduce((s, p) => s + p[1], 0);
   for (const [v, w] of pairs) { if ((r -= w) <= 0) return v; } return pairs[0][0]; };
 
-// [nome, lat, lon, região, hierarquia, tipo de local, tráfego 1-5]
+// [nome, lat, lon, região, classificação viária, tipo de local, porte 1-5]
+// O porte só serve para derivar um nº de linhas de ônibus plausível (BUS_LINES_BY_SIZE).
 // Coordenadas aproximadas de cruzamentos reais — apenas para demonstração.
 const POINTS = [
   ["Av. Paulista × R. da Consolação", -23.5573, -46.6620, "Centro-Oeste", "arterial", "cruzamento", 5],
@@ -82,16 +83,8 @@ const POINTS = [
   ["R. Alfredo Pujol × R. Dr. César", -23.4985, -46.6265, "Norte", "local", "rua", 2],
 ];
 
-// Hospitais e escolas (coordenadas aproximadas) — marcados como simulados
-const POIS = [
-  ["hospital", "Hospital das Clínicas", -23.5570, -46.6690], ["hospital", "Hospital São Paulo", -23.5980, -46.6450],
-  ["hospital", "Santa Casa de São Paulo", -23.5430, -46.6500], ["hospital", "Hospital Sírio-Libanês", -23.5570, -46.6540],
-  ["hospital", "Hospital do Servidor Público Estadual", -23.5880, -46.6510], ["hospital", "Hospital Municipal do Tatuapé", -23.5420, -46.5780],
-  ["hospital", "Hospital Santa Marcelina", -23.5470, -46.4530], ["hospital", "Hospital Mandaqui", -23.4790, -46.6290],
-  ["school", "E.E. Caetano de Campos", -23.5600, -46.6380], ["school", "Colégio Rio Branco", -23.5430, -46.6560],
-  ["school", "E.E. Fernão Dias Paes", -23.5650, -46.6930], ["school", "EMEF Pompeia", -23.5270, -46.6880],
-  ["school", "E.E. Santo Amaro", -23.6380, -46.7080], ["school", "ETEC Tatuapé", -23.5390, -46.5750],
-];
+// Linhas de ônibus simuladas por porte do cruzamento (determinístico, não consome o PRNG)
+const BUS_LINES_BY_SIZE = { 1: 0, 2: 3, 3: 8, 4: 14, 5: 22 };
 
 const REGION_CONTROLLERS = { "Centro": "SIM-CENTRO", "Centro-Oeste": "SIM-PAULISTA", "Oeste": "SIM-OESTE",
   "Sul": "SIM-SUL", "Leste": "SIM-LESTE", "Norte": "SIM-NORTE" };
@@ -121,11 +114,6 @@ await db.query("begin");
 // Limpa simulados (cascade remove pontos, focos, eventos, estado, casos, heartbeats)
 await db.query("delete from intersections where is_simulated");
 await db.query("delete from controllers where is_simulated");
-await db.query("delete from pois where is_simulated");
-
-for (const [kind, name, lat, lon] of POIS)
-  await db.query(`insert into pois (kind, name, location, source, is_simulated)
-    values ($1, $2, st_setsrid(st_makepoint($4, $3), 4326)::geography, 'simulado (coord. aproximada)', true)`, [kind, name, lat, lon]);
 
 const keys = {};
 for (const [region, code] of Object.entries(REGION_CONTROLLERS)) {
@@ -139,13 +127,13 @@ for (const [region, code] of Object.entries(REGION_CONTROLLERS)) {
 }
 
 let n = 0;
-for (const [name, lat, lon, region, hierarchy, locType, traffic] of POINTS) {
+for (const [name, lat, lon, region, hierarchy, locType, size] of POINTS) {
   const ctrl = keys[REGION_CONTROLLERS[region]];
   const code = `SIM-${String(++n).padStart(3, "0")}`;
   const { rows: [{ id: pt }] } = await db.query(`insert into intersections
-      (code, name, address, location, location_type, road_hierarchy, district, traffic_level, controller_id, is_simulated)
+      (code, name, address, location, location_type, road_hierarchy, district, bus_lines, controller_id, is_simulated)
     values ($1, $2, $3, st_setsrid(st_makepoint($5, $4), 4326)::geography, $6, $7, $8, $9, $10, true) returning id`,
-    [code, name, `${name}, São Paulo - SP`, lat, lon, locType, hierarchy, region, traffic, ctrl.id]);
+    [code, name, `${name}, São Paulo - SP`, lat, lon, locType, hierarchy, region, BUS_LINES_BY_SIZE[size], ctrl.id]);
 
   const heads = locType === "cruzamento" ? 2 : 1;
   for (let h = 1; h <= heads; h++) {
